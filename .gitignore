@@ -9,3 +9,5 @@ dist/
 .env
 course_build/
 uv.lock
+
+.vscode

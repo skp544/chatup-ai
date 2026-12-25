@@ -37,3 +37,15 @@ class MemoryListResponse(BaseModel):
     episodes: list[dict] = Field(..., description="The episodes memory")
     profile: list[dict] = Field(..., description="the profile memory")
     procedural: list[dict] = Field(..., description="the procedural memory")
+
+
+class MessageItem(BaseModel):
+    role: Literal["user", "assistant"] = Field(
+        ..., description="The role of the message"
+    )
+    content: str = Field(..., description="The content of the message")
+
+
+class MessageResponse(BaseModel):
+    thread_id: str = Field(..., description="the tread id")
+    messages: list[MessageItem]
