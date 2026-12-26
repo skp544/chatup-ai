@@ -4,7 +4,13 @@ from fastapi import APIRouter, HTTPException, status
 
 from chatup.api.deps import PoolDep, UserIDDep
 from chatup.schemas.api import ThreadCreate, ThreadResponse, ThreadUpdate
-from chatup.services import create_thread, get_threads_for_user, rename_thread
+from chatup.services import (
+    MainThreadDeletionError,
+    create_thread,
+    get_threads_for_user,
+    remove_thread,
+    rename_thread,
+)
 
 router = APIRouter(prefix="/api/threads", tags=["threads"])
 
@@ -32,3 +38,19 @@ def update_thread(
             detail="Thread not found",
         )
     return thread
+
+
+@router.delete("/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_thread(thread_id: str, user_id: UserIDDep, pool: PoolDep) -> None:
+    try:
+        deleted = remove_thread(pool, user_id, thread_id)
+    except MainThreadDeletionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The main thread cannot be deleted",
+        ) from None
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Thread not found",
+        )

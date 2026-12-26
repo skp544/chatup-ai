@@ -6,6 +6,7 @@ import {
   clearStoredUserId,
   compactThreadHistory,
   createThread,
+  deleteThread,
   fetchCompactionSummary,
   fetchMemory,
   getMessages,
@@ -300,6 +301,29 @@ export default function App() {
     }
   }
 
+  async function handleDeleteThread(threadId: string, title: string) {
+    if (!userId) return;
+    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
+    setError(null);
+    try {
+      await deleteThread(userId, threadId);
+    } catch (err) {
+      setError(`Could not delete thread: ${String(err)}`);
+      return;
+    }
+    const remaining = threads.filter((t) => t.thread_id !== threadId);
+    setThreads(remaining);
+    if (activeThread !== threadId) return;
+    setMessages([]);
+    const next = remaining[0]?.thread_id;
+    if (next) {
+      selectThread(next, "replace");
+    } else {
+      setActiveThread(null);
+      writeThreadToUrl(null);
+    }
+  }
+
   async function handleCompactHistory() {
     if (!userId || !activeThread || busy || compacting) return;
     setCompacting(true);
@@ -570,6 +594,25 @@ export default function App() {
                       <path d="M13.5 5.5l5 5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </button>
+                  {/* The server refuses to delete the main thread. */}
+                  {t.thread_id !== `${userId}:main` && (
+                    <button
+                      type="button"
+                      className="btn-ghost thread-edit thread-delete icon-btn"
+                      title="Delete thread"
+                      aria-label={`Delete ${t.title}`}
+                      disabled={busy && t.thread_id === activeThread}
+                      onClick={() => void handleDeleteThread(t.thread_id, t.title)}
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                        <path
+                          d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  )}
                 </>
               )}
             </li>

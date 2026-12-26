@@ -17,4 +17,5 @@ def login(payload: LoginRequest, pool: PoolDep) -> UserResponse:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="user_id must not be blank",
         )
-    return login_user(pool, user_id, payload.display_name.strip())
+    display_name = (payload.display_name or "").strip() or user_id
+    return login_user(pool, user_id, display_name)

@@ -107,3 +107,16 @@ def touch_thread(pool: ConnectionPool, thread_id: str) -> None:
             "UPDATE chatup_threads SET updated_at = now() WHERE thread_id = %s",
             (thread_id,),
         )
+
+
+def delete_thread(pool: ConnectionPool, user_id: str, thread_id: str) -> bool:
+    """Delete the user's thread.
+
+    Returns False if the user has no thread with this ID.
+    """
+    with pool.connection() as conn:
+        cur = conn.execute(
+            "DELETE FROM chatup_threads WHERE thread_id = %s AND user_id = %s",
+            (thread_id, user_id),
+        )
+        return cur.rowcount > 0

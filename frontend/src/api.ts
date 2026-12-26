@@ -26,6 +26,9 @@ async function api<T>(
     const body = await res.text();
     throw new Error(body || res.statusText);
   }
+  if (res.status === 204) {
+    return undefined as T;
+  }
   return res.json() as Promise<T>;
 }
 
@@ -100,6 +103,13 @@ export async function renameThread(userId: string, threadId: string, title: stri
     method: "PATCH",
     userId,
     body: JSON.stringify({ title }),
+  });
+}
+
+export async function deleteThread(userId: string, threadId: string) {
+  return api<void>(`/api/threads/${encodeURIComponent(threadId)}`, {
+    method: "DELETE",
+    userId,
   });
 }
 

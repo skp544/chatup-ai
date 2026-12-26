@@ -260,6 +260,14 @@ body {
   opacity: 1;
 }
 
+.thread-delete:hover:not(:disabled) {
+  color: #f87171;
+}
+
+.thread-delete:disabled {
+  cursor: default;
+}
+
 .thread-rename {
   flex: 1;
   min-width: 0;

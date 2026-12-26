@@ -4,7 +4,9 @@ from typing import Annotated, Literal, List
 
 class LoginRequest(BaseModel):
     user_id: str = Field(..., description="The User ID")
-    display_name: str = Field(..., description="the display name")
+    display_name: str | None = Field(
+        None, description="the display name, defaults to the user ID"
+    )
 
 
 class UserResponse(BaseModel):
