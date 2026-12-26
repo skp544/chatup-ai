@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from psycopg.rows import DictRow, RowFactory, dict_row
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -16,15 +17,33 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_db: str = "chatup"
+    postgres_pool_min_size: int = 1
+    postgres_pool_max_size: int = 8
+    postgres_pool_open: bool = True
 
     openai_api_key: str = ""
     memory_model: str = "gpt-4o-mini"
     chat_model: str = "gpt-4o-mini"
 
     @property
+    def postgres_row_factory(self) -> RowFactory[DictRow]:
+        """Return rows as dicts keyed by column name."""
+        return dict_row
+
+    @property
     def database_url(self) -> str:
+        """URL for SQLAlchemy and Alembic."""
+        return self._build_url("postgresql+psycopg")
+
+    @property
+    def psycopg_url(self) -> str:
+        """URL for connecting with psycopg directly."""
+        # SQLAlchemy leaves spaces unencoded, which libpq rejects.
+        return self._build_url("postgresql").replace(" ", "%20")
+
+    def _build_url(self, drivername: str) -> str:
         return URL.create(
-            drivername="postgresql+psycopg",
+            drivername=drivername,
             username=self.postgres_user,
             password=self.postgres_password,
             host=self.postgres_host,

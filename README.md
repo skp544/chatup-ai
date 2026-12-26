@@ -1,4 +1,4 @@
-# ChatUp (backend course)
+# ChatUp
 
 ## Database migrations (Alembic)
 
