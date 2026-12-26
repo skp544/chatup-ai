@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field
-from typing import Literal, List
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated, Literal, List
 
 
 class LoginRequest(BaseModel):
@@ -12,12 +12,15 @@ class UserResponse(BaseModel):
     display_name: str = Field(..., description="the display name")
 
 
+ThreadTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class ThreadCreate(BaseModel):
-    title: str = Field("New thread", description="The title of the thread")
+    title: ThreadTitle = Field("New Chat", description="The title of the thread")
 
 
 class ThreadUpdate(BaseModel):
-    title: str = Field(..., description="The title of the thread")
+    title: ThreadTitle = Field(..., description="The title of the thread")
 
 
 class ThreadResponse(BaseModel):
