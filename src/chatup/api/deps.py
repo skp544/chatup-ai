@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 
 
 def require_user_id(
@@ -19,3 +19,6 @@ def require_user_id(
 
 def shutdown_runtime() -> None:
     return None
+
+
+UserIDDep = Annotated[str, Depends(require_user_id)]
