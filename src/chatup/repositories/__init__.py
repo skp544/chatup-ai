@@ -4,6 +4,7 @@ from chatup.repositories.pool import create_pool
 from chatup.repositories.threads import (
     delete_thread,
     ensure_thread,
+    get_thread,
     list_thread,
     touch_thread,
     update_thread_title,
@@ -15,6 +16,7 @@ __all__ = [
     "delete_thread",
     "ensure_thread",
     "ensure_user",
+    "get_thread",
     "list_thread",
     "touch_thread",
     "update_thread_title",

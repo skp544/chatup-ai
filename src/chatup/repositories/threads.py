@@ -120,3 +120,21 @@ def delete_thread(pool: ConnectionPool, user_id: str, thread_id: str) -> bool:
             (thread_id, user_id),
         )
         return cur.rowcount > 0
+
+
+def get_thread(
+    pool: ConnectionPool, user_id: str, thread_id: str
+) -> ThreadResponse | None:
+    """Return the user's thread, or None if the user has no thread with this ID."""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT thread_id, title, created_at, updated_at
+            FROM chatup_threads
+            WHERE thread_id = %s AND user_id = %s
+            """,
+            (thread_id, user_id),
+        )
+        row = cur.fetchone()
+
+    return _to_thread(row) if row else None

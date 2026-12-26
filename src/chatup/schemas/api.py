@@ -54,3 +54,8 @@ class MessageItem(BaseModel):
 class MessageResponse(BaseModel):
     thread_id: str = Field(..., description="the tread id")
     messages: list[MessageItem]
+
+
+class ChatResponse(BaseModel):
+    thread_id: str = Field(..., description="The thread ID")
+    text: str = Field(..., description="The assistant's reply")
