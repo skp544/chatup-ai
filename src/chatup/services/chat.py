@@ -9,6 +9,7 @@ from langchain_openai import ChatOpenAI
 from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
+from chatup.agents.runtime import AppRuntime
 from chatup.config.settings import get_settings
 from chatup.repositories import get_thread, touch_thread
 from chatup.schemas.api import ChatResponse
@@ -50,5 +51,24 @@ def chat_once(
 
     # Saved only after a reply, so a failed call leaves no unanswered message.
     history.extend([user_message, AIMessage(content=text)])
+    touch_thread(pool, thread_id)
+    return ChatResponse(thread_id=thread_id, text=text)
+
+
+def chat_with_agent(
+    pool: ConnectionPool,
+    runtime: AppRuntime,
+    user_id: str,
+    thread_id: str,
+    message: str,
+) -> ChatResponse:
+    """Send one message to the agent, whose history is saved in Postgres.
+
+    Raises ThreadNotFoundError if the thread does not belong to the user.
+    """
+    if get_thread(pool, user_id, thread_id) is None:
+        raise ThreadNotFoundError(thread_id)
+
+    text = runtime.chat(user_id, thread_id, message)
     touch_thread(pool, thread_id)
     return ChatResponse(thread_id=thread_id, text=text)

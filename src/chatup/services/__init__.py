@@ -1,6 +1,6 @@
 """Business logic layer."""
 
-from chatup.services.chat import ThreadNotFoundError, chat_once
+from chatup.services.chat import ThreadNotFoundError, chat_once, chat_with_agent
 from chatup.services.threads import (
     MainThreadDeletionError,
     create_thread,
@@ -14,6 +14,7 @@ __all__ = [
     "MainThreadDeletionError",
     "ThreadNotFoundError",
     "chat_once",
+    "chat_with_agent",
     "create_thread",
     "get_threads_for_user",
     "login_user",
