@@ -1,0 +1,83 @@
+"""Shared objects the app needs to run the agent."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.graph.state import CompiledStateGraph
+from psycopg import Connection
+from psycopg.rows import DictRow
+from psycopg_pool import ConnectionPool
+
+from chatup.agents.build import build_agent
+from chatup.config.settings import Settings
+
+
+def last_assistant_reply(messages: Sequence[BaseMessage]) -> str:
+    """Return the text of the most recent assistant message."""
+    for message in reversed(messages):
+        if isinstance(message, AIMessage):
+            return str(message.text)
+    raise ValueError("No assistant message found")
+
+
+class AppRuntime:
+    def __init__(
+        self,
+        settings: Settings,
+        checkpointer: PostgresSaver,
+        agent: CompiledStateGraph,
+    ) -> None:
+        self.settings = settings
+        self.checkpointer = checkpointer
+        self.agent = agent
+
+    @classmethod
+    def create_app_runtime(cls, settings: Settings) -> AppRuntime:
+        """Build a runtime with its own checkpointer and agent.
+
+        Creates the checkpoint tables if needed. Call close() when done.
+        """
+        pool: ConnectionPool[Connection[DictRow]] = ConnectionPool(
+            conninfo=settings.psycopg_url,
+            connection_class=Connection[DictRow],
+            # PostgresSaver needs autocommit and dict rows.
+            kwargs={
+                "autocommit": True,
+                "prepare_threshold": 0,
+                "row_factory": settings.postgres_row_factory,
+            },
+            min_size=settings.postgres_pool_min_size,
+            max_size=settings.postgres_pool_max_size,
+            open=True,
+        )
+        checkpointer = PostgresSaver(pool)
+        checkpointer.setup()
+        return cls(settings, checkpointer, build_agent(settings, checkpointer))
+
+    def close(self) -> None:
+        """Close the checkpointer's database connections."""
+        if isinstance(self.checkpointer.conn, ConnectionPool):
+            self.checkpointer.conn.close()
+
+    def chat(self, user_id: str, thread_id: str, message: str) -> str:
+        """Send a message to the agent and return its reply.
+
+        Saved history is looked up by thread ID alone, so the caller must first
+        check that the thread belongs to the user.
+        """
+        config: RunnableConfig = {
+            "configurable": {
+                "thread_id": thread_id,
+                "langgraph_user_id": user_id,
+                "user_id": user_id,
+            }
+        }
+        result = self.agent.invoke(
+            {"messages": [HumanMessage(content=message)]}, config
+        )
+
+        return last_assistant_reply(result["messages"])
