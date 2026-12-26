@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
+from psycopg_pool import ConnectionPool
 
 
 def require_user_id(
@@ -17,8 +18,13 @@ def require_user_id(
     return user_id
 
 
+def get_pool(request: Request) -> ConnectionPool:
+    return request.app.state.pool
+
+
 def shutdown_runtime() -> None:
     return None
 
 
 UserIDDep = Annotated[str, Depends(require_user_id)]
+PoolDep = Annotated[ConnectionPool, Depends(get_pool)]
