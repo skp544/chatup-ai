@@ -33,8 +33,9 @@ class ThreadResponse(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., description="The reply to the message")
-    thread_id: str = Field(..., description="The thread id ")
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = (
+        Field(..., description="The user's message")
+    )
 
 
 class MemoryListResponse(BaseModel):

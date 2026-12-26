@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from typing import Annotated
+from fastapi import APIRouter, HTTPException, status
 
-from fastapi import APIRouter, Header
-
-from chatup.api.deps import UserIDDep
-from chatup.schemas.api import MessageResponse
+from chatup.api.deps import PoolDep, UserIDDep
+from chatup.schemas.api import ChatRequest, ChatResponse, MessageResponse
+from chatup.services import ThreadNotFoundError, chat_once
 
 router = APIRouter(prefix="/api/threads", tags=["chat"])
 
@@ -16,3 +15,16 @@ def get_messages(
     _user_id: UserIDDep,
 ) -> MessageResponse:
     return MessageResponse(thread_id=thread_id, messages=[])
+
+
+@router.post("/{thread_id}/chat", response_model=ChatResponse)
+def chat_in_thread(
+    thread_id: str, payload: ChatRequest, user_id: UserIDDep, pool: PoolDep
+) -> ChatResponse:
+    try:
+        return chat_once(pool, user_id, thread_id, payload.message)
+    except ThreadNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Thread not found",
+        ) from None

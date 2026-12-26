@@ -10,7 +10,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
 from chatup.config.settings import get_settings
-from chatup.repositories import get_thread
+from chatup.repositories import get_thread, touch_thread
 from chatup.schemas.api import ChatResponse
 
 SYSTEM_PROMPT = "You are ChatUp, a helpful assistant."
@@ -50,4 +50,5 @@ def chat_once(
 
     # Saved only after a reply, so a failed call leaves no unanswered message.
     history.extend([user_message, AIMessage(content=text)])
+    touch_thread(pool, thread_id)
     return ChatResponse(thread_id=thread_id, text=text)
