@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-from typing import Annotated
+from fastapi import APIRouter
 
-from fastapi import APIRouter, Header
-
+from chatup.api.deps import PoolDep, UserIDDep
 from chatup.schemas.api import ThreadResponse
+from chatup.services import get_threads_for_user
 
 router = APIRouter(prefix="/api/threads", tags=["threads"])
 
 
 @router.get("/", response_model=list[ThreadResponse])
-def list_threads(
-    user_id: Annotated[str, Header(alias="X-User-Id")],
-) -> list[ThreadResponse]:
-    return []
+def list_threads(user_id: UserIDDep, pool: PoolDep) -> list[ThreadResponse]:
+    return get_threads_for_user(pool, user_id)
