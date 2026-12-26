@@ -11,3 +11,5 @@ course_build/
 uv.lock
 
 .vscode
+
+TODO.md
