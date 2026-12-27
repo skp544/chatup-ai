@@ -185,11 +185,13 @@ export async function streamChat(
       if (!line) continue;
       const payload = line.slice(5).trim();
       if (!payload) continue;
+      let event: StreamChatEvent;
       try {
-        onEvent(JSON.parse(payload) as StreamChatEvent);
+        event = JSON.parse(payload) as StreamChatEvent;
       } catch {
-        // ignore malformed chunks
+        continue; // ignore malformed chunks
       }
+      onEvent(event);
     }
   }
 }

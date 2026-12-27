@@ -60,3 +60,45 @@ class MessageResponse(BaseModel):
 class ChatResponse(BaseModel):
     thread_id: str = Field(..., description="The thread ID")
     text: str = Field(..., description="The assistant's reply")
+
+
+class StreamStartEvent(BaseModel):
+    """The server accepted the message."""
+
+    type: Literal["start"] = "start"
+
+
+class StreamTokenStartEvent(BaseModel):
+    """The first token is about to follow."""
+
+    type: Literal["token_start"] = "token_start"
+
+
+class StreamTokenEvent(BaseModel):
+    type: Literal["token"] = "token"
+    content: str = Field(..., description="The next piece of the reply")
+
+
+class StreamDoneEvent(BaseModel):
+    """The reply is complete and saved."""
+
+    type: Literal["done"] = "done"
+    reply: str = Field(..., description="The full reply")
+    thread_id: str = Field(..., description="The thread ID")
+
+
+class StreamErrorEvent(BaseModel):
+    """The reply failed. No more events follow."""
+
+    type: Literal["error"] = "error"
+    message: str = Field(..., description="An error message to show the user")
+
+
+ChatStreamEvent = Annotated[
+    StreamStartEvent
+    | StreamTokenStartEvent
+    | StreamTokenEvent
+    | StreamDoneEvent
+    | StreamErrorEvent,
+    Field(discriminator="type"),
+]

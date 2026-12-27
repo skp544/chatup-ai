@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
@@ -77,6 +77,24 @@ class AppRuntime:
         )
 
         return last_assistant_reply(result["messages"])
+
+    def stream_chat(self, user_id: str, thread_id: str, message: str) -> Iterator[str]:
+        """Send a message to the agent and yield its reply as the model writes it.
+
+        Read the stream to the end, or the reply won't be saved properly. As with
+        chat(), the caller must first check that the thread belongs to the user.
+        """
+        # PostgresSaver is synchronous, so this can't use astream().
+        for part in self.agent.stream(
+            {"messages": [HumanMessage(content=message)]},
+            self._thread_config(user_id, thread_id),
+            stream_mode="messages",
+            version="v2",
+        ):
+            chunk, _metadata = part["data"]
+            # Tool results are streamed too, but aren't part of the reply.
+            if isinstance(chunk, AIMessage) and chunk.text:
+                yield str(chunk.text)
 
     def get_chat_history(self, user_id: str, thread_id: str) -> list[MessageItem]:
         """Return the thread's saved user and assistant messages, oldest first.

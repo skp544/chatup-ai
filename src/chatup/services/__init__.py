@@ -5,6 +5,7 @@ from chatup.services.chat import (
     chat_once,
     chat_with_agent,
     get_thread_messages,
+    stream_with_agent,
 )
 from chatup.services.threads import (
     MainThreadDeletionError,
@@ -26,4 +27,5 @@ __all__ = [
     "login_user",
     "remove_thread",
     "rename_thread",
+    "stream_with_agent",
 ]
