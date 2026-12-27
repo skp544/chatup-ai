@@ -13,7 +13,9 @@ from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 
 from chatup.agents.build import build_agent
+from chatup.agents.utils import to_chat_history
 from chatup.config.settings import Settings
+from chatup.schemas.api import MessageItem
 
 
 def last_assistant_reply(messages: Sequence[BaseMessage]) -> str:
@@ -69,15 +71,28 @@ class AppRuntime:
         Saved history is looked up by thread ID alone, so the caller must first
         check that the thread belongs to the user.
         """
-        config: RunnableConfig = {
+        result = self.agent.invoke(
+            {"messages": [HumanMessage(content=message)]},
+            self._thread_config(user_id, thread_id),
+        )
+
+        return last_assistant_reply(result["messages"])
+
+    def get_chat_history(self, user_id: str, thread_id: str) -> list[MessageItem]:
+        """Return the thread's saved user and assistant messages, oldest first.
+
+        Returns an empty list if nothing is saved. As with chat(), the caller must
+        first check that the thread belongs to the user.
+        """
+        snapshot = self.agent.get_state(self._thread_config(user_id, thread_id))
+        return to_chat_history(snapshot.values.get("messages", []))
+
+    @staticmethod
+    def _thread_config(user_id: str, thread_id: str) -> RunnableConfig:
+        return {
             "configurable": {
                 "thread_id": thread_id,
                 "langgraph_user_id": user_id,
                 "user_id": user_id,
             }
         }
-        result = self.agent.invoke(
-            {"messages": [HumanMessage(content=message)]}, config
-        )
-
-        return last_assistant_reply(result["messages"])

@@ -14,9 +14,10 @@ def get_messages(
     thread_id: str,
     user_id: UserIDDep,
     pool: PoolDep,
+    runtime: RuntimeDep,
 ) -> MessageResponse:
     try:
-        return get_thread_messages(pool, user_id, thread_id)
+        return get_thread_messages(pool, runtime, user_id, thread_id)
     except ThreadNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

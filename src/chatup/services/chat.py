@@ -14,16 +14,17 @@ class ThreadNotFoundError(Exception):
 
 
 def get_thread_messages(
-    pool: ConnectionPool, user_id: str, thread_id: str
+    pool: ConnectionPool, runtime: AppRuntime, user_id: str, thread_id: str
 ) -> MessageResponse:
-    """Return the messages in the user's thread. The list is always empty for now.
+    """Return the saved messages in the user's thread, oldest first.
 
     Raises ThreadNotFoundError if the thread does not belong to the user.
     """
     if get_thread(pool, user_id, thread_id) is None:
         raise ThreadNotFoundError(thread_id)
 
-    return MessageResponse(thread_id=thread_id, messages=[])
+    messages = runtime.get_chat_history(user_id, thread_id)
+    return MessageResponse(thread_id=thread_id, messages=messages)
 
 
 def chat_once(
