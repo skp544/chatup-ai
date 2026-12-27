@@ -8,11 +8,13 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.postgres import PostgresStore
 from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 
 from chatup.agents.build import build_agent
+from chatup.agents.memory_runtime import build_store
 from chatup.agents.utils import to_chat_history
 from chatup.config.settings import Settings
 from chatup.schemas.api import MessageItem
@@ -32,17 +34,20 @@ class AppRuntime:
         settings: Settings,
         checkpointer: PostgresSaver,
         agent: CompiledStateGraph,
+        store: PostgresStore,
     ) -> None:
         self.settings = settings
         self.checkpointer = checkpointer
         self.agent = agent
+        self.store = store
 
     @classmethod
     def create_app_runtime(cls, settings: Settings) -> AppRuntime:
-        """Build a runtime with its own checkpointer and agent.
+        """Build a runtime with its own checkpointer, store and agent.
 
-        Creates the checkpoint tables if needed. Call close() when done.
+        Creates the checkpoint and store tables if needed. Call close() when done.
         """
+        store = build_store(settings)
         pool: ConnectionPool[Connection[DictRow]] = ConnectionPool(
             conninfo=settings.psycopg_url,
             connection_class=Connection[DictRow],
@@ -58,12 +63,15 @@ class AppRuntime:
         )
         checkpointer = PostgresSaver(pool)
         checkpointer.setup()
-        return cls(settings, checkpointer, build_agent(settings, checkpointer))
+        agent = build_agent(settings, checkpointer, store)
+        return cls(settings, checkpointer, agent, store)
 
     def close(self) -> None:
-        """Close the checkpointer's database connections."""
+        """Close the checkpointer's and store's database connections."""
         if isinstance(self.checkpointer.conn, ConnectionPool):
             self.checkpointer.conn.close()
+        if isinstance(self.store.conn, ConnectionPool):
+            self.store.conn.close()
 
     def chat(self, user_id: str, thread_id: str, message: str) -> str:
         """Send a message to the agent and return its reply.
