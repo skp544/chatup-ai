@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
-from chatup.api.deps import PoolDep, UserIDDep
+from chatup.api.deps import PoolDep, RuntimeDep, UserIDDep
 from chatup.schemas.api import ThreadCreate, ThreadResponse, ThreadUpdate
 from chatup.services import (
     MainThreadDeletionError,
@@ -41,9 +41,11 @@ def update_thread(
 
 
 @router.delete("/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_thread(thread_id: str, user_id: UserIDDep, pool: PoolDep) -> None:
+def delete_thread(
+    thread_id: str, user_id: UserIDDep, pool: PoolDep, runtime: RuntimeDep
+) -> None:
     try:
-        deleted = remove_thread(pool, user_id, thread_id)
+        deleted = remove_thread(pool, runtime, user_id, thread_id)
     except MainThreadDeletionError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

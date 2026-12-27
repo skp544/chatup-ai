@@ -87,6 +87,13 @@ class AppRuntime:
         snapshot = self.agent.get_state(self._thread_config(user_id, thread_id))
         return to_chat_history(snapshot.values.get("messages", []))
 
+    def delete_chat_history(self, thread_id: str) -> None:
+        """Delete everything the checkpointer saved for the thread.
+
+        Does not check ownership, so the caller must already have done that.
+        """
+        self.checkpointer.delete_thread(thread_id)
+
     @staticmethod
     def _thread_config(user_id: str, thread_id: str) -> RunnableConfig:
         return {

@@ -6,10 +6,12 @@ from uuid import uuid4
 
 from psycopg_pool import ConnectionPool
 
+from chatup.agents.runtime import AppRuntime
 from chatup.repositories import (
     delete_thread,
     ensure_thread,
     ensure_user,
+    get_thread,
     list_thread,
     update_thread_title,
 )
@@ -49,11 +51,20 @@ def rename_thread(
     return update_thread_title(pool, user_id, thread_id, title)
 
 
-def remove_thread(pool: ConnectionPool, user_id: str, thread_id: str) -> bool:
-    """Delete the user's thread. Returns False if the user has no such thread.
+def remove_thread(
+    pool: ConnectionPool, runtime: AppRuntime, user_id: str, thread_id: str
+) -> bool:
+    """Delete the user's thread and its chat history.
+
+    Returns False if the user has no such thread.
 
     Raises MainThreadDeletionError for the user's main thread.
     """
     if thread_id == main_thread_id(user_id):
         raise MainThreadDeletionError
+    if get_thread(pool, user_id, thread_id) is None:
+        return False
+
+    # History goes first: if this fails, the thread is still there to retry.
+    runtime.delete_chat_history(thread_id)
     return delete_thread(pool, user_id, thread_id)
