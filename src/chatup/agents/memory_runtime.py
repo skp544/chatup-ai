@@ -59,6 +59,16 @@ class MemoryRuntime:
         for executor in (self.semantic, self.profile, self.episodic, self.procedural):
             executor.submit(payload, config=config, after_seconds=delay)
 
+    def shutdown(self) -> None:
+        """Run any pending memory updates now and stop the worker threads."""
+        executors = (self.semantic, self.profile, self.episodic, self.procedural)
+        # Don't use shutdown(wait=True): if a newer message replaced a pending
+        # update, langmem's worker crashes while draining and the wait never ends.
+        for executor in executors:
+            executor.shutdown(wait=False)
+        for executor in executors:
+            executor._worker.join()
+
 
 def build_memory_runtime(settings: Settings, store: PostgresStore) -> MemoryRuntime:
     model = ChatOpenAI(
@@ -75,7 +85,7 @@ def build_memory_runtime(settings: Settings, store: PostgresStore) -> MemoryRunt
 
     profile_manager = create_memory_store_manager(
         model,
-        namespace=("users", "{langgraph_user_id}", "semantic"),
+        namespace=("users", "{langgraph_user_id}", "profile"),
         schemas=[UserProfile],
         instructions="Extract user profile information from the conversation. Focus on what is important to remember for the assistant to use in the future.",
         store=store,

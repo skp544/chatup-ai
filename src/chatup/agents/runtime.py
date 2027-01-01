@@ -14,7 +14,11 @@ from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 
 from chatup.agents.build import build_agent
-from chatup.agents.memory_runtime import build_store
+from chatup.agents.memory_runtime import (
+    MemoryRuntime,
+    build_memory_runtime,
+    build_store,
+)
 from chatup.agents.utils import to_chat_history
 from chatup.config.settings import Settings
 from chatup.schemas.api import MessageItem
@@ -35,15 +39,17 @@ class AppRuntime:
         checkpointer: PostgresSaver,
         agent: CompiledStateGraph,
         store: PostgresStore,
+        memory_runtime: MemoryRuntime,
     ) -> None:
         self.settings = settings
         self.checkpointer = checkpointer
         self.agent = agent
         self.store = store
+        self.memory_runtime = memory_runtime
 
     @classmethod
     def create_app_runtime(cls, settings: Settings) -> AppRuntime:
-        """Build a runtime with its own checkpointer, store and agent.
+        """Build a runtime with its own checkpointer, store, agent and memory runtime.
 
         Creates the checkpoint and store tables if needed. Call close() when done.
         """
@@ -64,10 +70,13 @@ class AppRuntime:
         checkpointer = PostgresSaver(pool)
         checkpointer.setup()
         agent = build_agent(settings, checkpointer, store)
-        return cls(settings, checkpointer, agent, store)
+        memory_runtime = build_memory_runtime(settings, store)
+        return cls(settings, checkpointer, agent, store, memory_runtime)
 
     def close(self) -> None:
-        """Close the checkpointer's and store's database connections."""
+        """Stop background memory work and close the database connections."""
+        # Pending memory updates write to the store, so finish them first.
+        self.memory_runtime.shutdown()
         if isinstance(self.checkpointer.conn, ConnectionPool):
             self.checkpointer.conn.close()
         if isinstance(self.store.conn, ConnectionPool):
@@ -83,8 +92,11 @@ class AppRuntime:
             {"messages": [HumanMessage(content=message)]},
             self._thread_config(user_id, thread_id),
         )
-
-        return last_assistant_reply(result["messages"])
+        reply = last_assistant_reply(result["messages"])
+        self.memory_runtime.schedule_background(
+            result["messages"], self._thread_config(user_id, thread_id)
+        )
+        return reply
 
     def stream_chat(self, user_id: str, thread_id: str, message: str) -> Iterator[str]:
         """Send a message to the agent and yield its reply as the model writes it.
@@ -103,6 +115,10 @@ class AppRuntime:
             # Tool results are streamed too, but aren't part of the reply.
             if isinstance(chunk, AIMessage) and chunk.text:
                 yield str(chunk.text)
+
+        config = self._thread_config(user_id, thread_id)
+        messages = self.agent.get_state(config).values["messages"]
+        self.memory_runtime.schedule_background(messages, config)
 
     def get_chat_history(self, user_id: str, thread_id: str) -> list[MessageItem]:
         """Return the thread's saved user and assistant messages, oldest first.
