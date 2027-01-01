@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     memory_model: str = "gpt-4o-mini"
     chat_model: str = "gpt-4o-mini"
 
+    memory_debounce_seconds: float = 8.0
+
     @property
     def postgres_row_factory(self) -> RowFactory[DictRow]:
         """Return rows as dicts keyed by column name."""

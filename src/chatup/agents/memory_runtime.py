@@ -7,11 +7,15 @@ from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
+from chatup.agents.utils import messages_to_openai_dicts
 from chatup.config import Settings
 from chatup.agents.schemas import SemanticFact, UserProfile, Episode, ProceduralBehavior
 
 from langmem import ReflectionExecutor, create_memory_store_manager
 from langmem.reflection import LocalReflectionExecutor
+
+from langchain_core.messages import BaseMessage
+from langchain_core.runnables import RunnableConfig
 
 
 def build_store(settings: Settings) -> PostgresStore:
@@ -44,6 +48,16 @@ class MemoryRuntime:
     profile: LocalReflectionExecutor
     episodic: LocalReflectionExecutor
     procedural: LocalReflectionExecutor
+
+    def schedule_background(
+        self, messages: list[BaseMessage], config: RunnableConfig
+    ) -> None:
+
+        payload = {"messages": messages_to_openai_dicts(messages)}
+        delay = int(self.settings.memory_debounce_seconds)
+
+        for executor in (self.semantic, self.profile, self.episodic, self.procedural):
+            executor.submit(payload, config=config, after_seconds=delay)
 
 
 def build_memory_runtime(settings: Settings, store: PostgresStore) -> MemoryRuntime:
@@ -87,5 +101,5 @@ def build_memory_runtime(settings: Settings, store: PostgresStore) -> MemoryRunt
         semantic=ReflectionExecutor(semantic_manager, store=store),
         profile=ReflectionExecutor(profile_manager, store=store),
         episodic=ReflectionExecutor(episodic_manager, store=store),
-        procedural=ReflectionExecutor(procedural_manager, store=store)
+        procedural=ReflectionExecutor(procedural_manager, store=store),
     )
