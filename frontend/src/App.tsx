@@ -107,6 +107,7 @@ export default function App() {
   const activitySeq = useRef(0);
   const assistantIndexRef = useRef(-1);
   const skipRenameBlurRef = useRef(false);
+  const memoryTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -228,6 +229,26 @@ export default function App() {
       void loadMemory(userId).catch(() => undefined);
     }
   }, [userId, loadMemory]);
+
+  const clearMemoryTimers = useCallback(() => {
+    memoryTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    memoryTimersRef.current = [];
+  }, []);
+
+  // Don't let one user's pending refresh run after signing out or switching.
+  useEffect(() => clearMemoryTimers, [userId, clearMemoryTimers]);
+
+  // The server writes memory in the background, about 8 seconds after a reply
+  // plus the time the model takes, so look a few times.
+  const refreshMemoryLater = useCallback(
+    (uid: string) => {
+      clearMemoryTimers();
+      memoryTimersRef.current = [12_000, 25_000].map((delay) =>
+        window.setTimeout(() => void loadMemory(uid).catch(() => undefined), delay)
+      );
+    },
+    [loadMemory, clearMemoryTimers]
+  );
 
   useEffect(() => {
     const onPopState = () => {
@@ -450,6 +471,7 @@ export default function App() {
           throw new Error(event.message);
         }
       });
+      refreshMemoryLater(userId);
       await loadThreads(userId);
     } catch (err) {
       setError(String(err));

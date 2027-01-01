@@ -39,7 +39,7 @@ class ChatRequest(BaseModel):
 
 
 class MemoryListResponse(BaseModel):
-    semanticMemory: list[dict] = Field(..., description="THe semantic memory")
+    semantic: list[dict] = Field(..., description="The semantic memory")
     episodes: list[dict] = Field(..., description="The episodes memory")
     profile: list[dict] = Field(..., description="the profile memory")
     procedural: list[dict] = Field(..., description="the procedural memory")

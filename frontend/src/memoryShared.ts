@@ -58,21 +58,19 @@ export function formatRelativeTime(iso: string | null): string | null {
 }
 
 export function memoryTitle(item: MemoryItem, index: number): string {
-  if (item.key && String(item.key).trim()) return String(item.key);
-  const v = item.value;
-  if (typeof v === "string" && v.trim()) {
-    const t = v.trim();
+  const v: unknown = item.value;
+  // Saved values look like {kind, content: {...}}. Which field to show depends on the kind.
+  const content = isPlainObject(v) ? (v.content ?? v) : v;
+  const text = isPlainObject(content)
+    ? [content.fact, content.observation, content.rules, content.name].find(
+        (x) => typeof x === "string" && x.trim()
+      )
+    : content;
+  if (typeof text === "string" && text.trim()) {
+    const t = text.trim();
     return t.length > 56 ? `${t.slice(0, 56)}…` : t;
   }
-  if (v && typeof v === "object" && !Array.isArray(v)) {
-    for (const k of ["summary", "content", "text", "fact", "description", "name"]) {
-      const raw = (v as Record<string, unknown>)[k];
-      if (typeof raw === "string" && raw.trim()) {
-        const t = raw.trim();
-        return t.length > 56 ? `${t.slice(0, 56)}…` : t;
-      }
-    }
-  }
+  if (item.key && String(item.key).trim()) return String(item.key);
   return `Memory ${index + 1}`;
 }
 

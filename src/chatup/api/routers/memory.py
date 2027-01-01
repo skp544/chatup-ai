@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/memory", tags=["memory"])
 def list_memory(user_id: UserIDDep, runtime: RuntimeDep) -> MemoryListResponse:
     memories = list_all_memories(runtime, user_id)
     return MemoryListResponse(
-        semanticMemory=memories["semantic"],
+        semantic=memories["semantic"],
         episodes=memories["episodes"],
         profile=memories["profile"],
         procedural=memories["procedural"],
