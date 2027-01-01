@@ -56,5 +56,7 @@ class ProceduralBehavior(BaseModel):
 
     rules: str = Field(
         ...,
-        description="Concise system-level behaviour rules learned from successful past interactions.",
+        description="Instructions about HOW to answer: format, length, tone, and approaches the user confirmed worked. "
+        "Never include anything about WHO the user is, such as their name, age, job, location, skills, goals, pets, health or hobbies. "
+        "Empty if the user has given no such instruction.",
     )

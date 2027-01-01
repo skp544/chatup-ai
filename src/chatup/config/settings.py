@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     memory_model: str = "gpt-4o-mini"
     chat_model: str = "gpt-4o-mini"
+    embedding_model: str = "text-embedding-3-small"
+    # Must match the model. Changing it needs the store_vectors table rebuilt.
+    embedding_dims: int = 1536
 
     memory_debounce_seconds: float = 8.0
 
