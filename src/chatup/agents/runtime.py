@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.base import SearchItem
 from langgraph.store.postgres import PostgresStore
 from psycopg import Connection
 from psycopg.rows import DictRow
@@ -22,6 +23,17 @@ from chatup.agents.memory_runtime import (
 from chatup.agents.utils import to_chat_history
 from chatup.config.settings import Settings
 from chatup.schemas.api import MessageItem
+
+
+MEMORY_LIMIT = 50
+
+# Result key -> last part of the store namespace.
+MEMORY_NAMESPACES = {
+    "semantic": "semantic",
+    "episodes": "episodic",
+    "procedural": "procedural",
+    "profile": "profile",
+}
 
 
 def last_assistant_reply(messages: Sequence[BaseMessage]) -> str:
@@ -135,6 +147,16 @@ class AppRuntime:
         Does not check ownership, so the caller must already have done that.
         """
         self.checkpointer.delete_thread(thread_id)
+
+    def list_memories(self, user_id: str) -> dict[str, list[SearchItem]]:
+        """Return the user's saved memories, grouped by kind.
+
+        Each kind holds at most MEMORY_LIMIT items.
+        """
+        return {
+            kind: self.store.search(("users", user_id, name), limit=MEMORY_LIMIT)
+            for kind, name in MEMORY_NAMESPACES.items()
+        }
 
     @staticmethod
     def _thread_config(user_id: str, thread_id: str) -> RunnableConfig:
