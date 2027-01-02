@@ -45,6 +45,7 @@ def iter_chat_sse_events(
     thread_id = config.get("configurable", {})["thread_id"]
     tokens: list[str] = []
     compaction: dict | None = None
+    recalled: set[str] = set()
     yield _emit({"type": "start"})
     try:
         saved = agent.get_state(config).values.get("messages", [])
@@ -55,8 +56,9 @@ def iter_chat_sse_events(
             {"messages": [HumanMessage(content=message)]},
             config,
             # "messages" gives the reply as it's written, "updates" gives each
-            # finished step, with its whole tool calls and results.
-            stream_mode=["messages", "updates"],
+            # finished step, with its whole tool calls and results, and "custom"
+            # gives the memories added to the prompt.
+            stream_mode=["messages", "updates", "custom"],
             version="v2",
         ):
             if part["type"] == "messages":
@@ -67,6 +69,12 @@ def iter_chat_sse_events(
                         yield _emit({"type": "token_start"})
                     tokens.append(str(chunk.text))
                     yield _emit({"type": "token", "content": str(chunk.text)})
+            elif part["type"] == "custom":
+                # The prompt is built again after a tool call, so report once.
+                event = part["data"]
+                if event["name"] not in recalled:
+                    recalled.add(event["name"])
+                    yield _emit({**event, "preview": event["preview"][:PREVIEW_LIMIT]})
             elif part["type"] == "updates":
                 for step, update in part["data"].items():
                     if step != COMPACTION_STEP:

@@ -163,6 +163,8 @@ Each event is a line `data: {json}` followed by a blank line ([streaming.py](src
 | `compaction` | `trigger`, `messages_before`, `messages_after`, `summary_preview` |
 | `error` | `message` |
 
+Memories added to the system prompt aren't tool calls, but are also sent as `tool_result` events, named `profile_memory`, `procedural_memory`, `semantic_memory` and `episodic_memory`, so the activity panel shows them.
+
 ## Running locally
 
 ```bash

@@ -59,6 +59,17 @@ def _matching_memories(
     return cast(list[SearchItem], facts), cast(list[SearchItem], episodes)
 
 
+def _report_memory(request: ModelRequest, kind: str, lines: list[str]) -> None:
+    """Tell the chat stream which memories went into the prompt.
+
+    They aren't tool calls, but are sent as tool results so the activity panel
+    shows them. Does nothing when the agent isn't being streamed.
+    """
+    request.runtime.stream_writer(
+        {"type": "tool_result", "name": f"{kind}_memory", "preview": "; ".join(lines)}
+    )
+
+
 @dynamic_prompt
 def memory_prompt(request: ModelRequest) -> str:
     """Add the user's saved memories to the system prompt.
@@ -77,6 +88,7 @@ def memory_prompt(request: ModelRequest) -> str:
             content = {k: v for k, v in item.value["content"].items() if v}
             if content:
                 sections.append(f"{title}: {json.dumps(content, ensure_ascii=False)}")
+                _report_memory(request, kind, [f"{k}: {v}" for k, v in content.items()])
 
     query = next(
         (
@@ -91,12 +103,20 @@ def memory_prompt(request: ModelRequest) -> str:
         if facts:
             lines = [f"- {item.value['content']['fact']}" for item in facts]
             sections.append("\n".join(["Facts about the user:", *lines]))
+            _report_memory(
+                request, "semantic", [item.value["content"]["fact"] for item in facts]
+            )
         if episodes:
             lines = [
                 "- {observation} Result: {result}".format(**item.value["content"])
                 for item in episodes
             ]
             sections.append("\n".join(["Past episodes:", *lines]))
+            _report_memory(
+                request,
+                "episodic",
+                [item.value["content"]["observation"] for item in episodes],
+            )
 
     return "\n\n".join(sections)
 
