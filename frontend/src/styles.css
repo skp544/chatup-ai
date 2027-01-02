@@ -926,6 +926,14 @@ button {
   background: var(--surface-hover);
 }
 
+.btn-ghost:disabled,
+.btn-ghost:disabled:hover {
+  color: var(--text-muted);
+  background: transparent;
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .icon-btn {
   padding: 0.4rem 0.5rem;
   min-width: 2rem;

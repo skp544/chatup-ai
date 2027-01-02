@@ -108,6 +108,8 @@ export default function App() {
   const assistantIndexRef = useRef(-1);
   const skipRenameBlurRef = useRef(false);
   const memoryTimersRef = useRef<number[]>([]);
+  // Lets a slow request check that its thread is still the one on screen.
+  const activeThreadRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -196,8 +198,10 @@ export default function App() {
   const loadCompactionSummary = useCallback(async (uid: string, threadId: string) => {
     try {
       const data = await fetchCompactionSummary(uid, threadId);
+      if (activeThreadRef.current !== threadId) return;
       setCompactedSummary(data.has_compaction ? data.summary ?? null : null);
     } catch {
+      if (activeThreadRef.current !== threadId) return;
       setCompactedSummary(null);
     }
   }, []);
@@ -218,6 +222,10 @@ export default function App() {
   }, [userId, loadThreads]);
 
   useEffect(() => {
+    activeThreadRef.current = activeThread;
+    // A notice is about the thread that was on screen.
+    setNotice(null);
+    setCompactedSummary(null);
     if (!userId || !activeThread) return;
     setShowCompactedModal(false);
     loadMessages(userId, activeThread).catch((e) => setError(String(e)));
@@ -347,11 +355,13 @@ export default function App() {
 
   async function handleCompactHistory() {
     if (!userId || !activeThread || busy || compacting) return;
+    const threadId = activeThread;
     setCompacting(true);
     setNotice(null);
     setError(null);
     try {
-      const result = await compactThreadHistory(userId, activeThread);
+      const result = await compactThreadHistory(userId, threadId);
+      if (activeThreadRef.current !== threadId) return;
       if (result.compacted) {
         setNotice(
           `Thread compacted (${result.messages_before} → ${result.messages_after} messages).`
@@ -359,12 +369,14 @@ export default function App() {
         const full = result.summary.trim() || null;
         setCompactedSummary(full);
         if (full) setShowCompactedModal(true);
-        const hist = await getMessages(userId, activeThread);
+        const hist = await getMessages(userId, threadId);
+        if (activeThreadRef.current !== threadId) return;
         setMessages(hist.messages);
       } else {
         setNotice(result.detail || "Nothing to compact yet.");
       }
     } catch (err) {
+      if (activeThreadRef.current !== threadId) return;
       setError(`Compaction failed: ${String(err)}`);
     } finally {
       setCompacting(false);
@@ -399,11 +411,14 @@ export default function App() {
         if (event.type === "status") {
           setThinkingLabel(event.message.replace(/…$/, ""));
         } else if (event.type === "compaction") {
+          if (activeThreadRef.current !== activeThread) return;
           setNotice(
             `Auto-compacted thread (${event.messages_before} → ${event.messages_after} messages).`
           );
           if (userId && activeThread) {
-            void getMessages(userId, activeThread).then((hist) => setMessages(hist.messages));
+            void getMessages(userId, activeThread).then((hist) => {
+              if (activeThreadRef.current === activeThread) setMessages(hist.messages);
+            });
             void loadCompactionSummary(userId, activeThread);
           }
         } else if (event.type === "tool_call") {
@@ -664,7 +679,11 @@ export default function App() {
             <button
               type="button"
               className="btn-ghost compact-history-btn"
-              title="View summarized older messages stored in the checkpoint"
+              title={
+                compactedSummary
+                  ? "View summarized older messages stored in the checkpoint"
+                  : "No summary yet. One appears after this chat is compacted."
+              }
               aria-label="View compacted history"
               disabled={!activeThread || !compactedSummary}
               onClick={() => setShowCompactedModal(true)}
