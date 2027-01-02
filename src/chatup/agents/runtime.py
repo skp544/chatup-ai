@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
@@ -102,35 +102,13 @@ class AppRuntime:
         """
         result = self.agent.invoke(
             {"messages": [HumanMessage(content=message)]},
-            self._thread_config(user_id, thread_id),
+            self.thread_config(user_id, thread_id),
         )
         reply = last_assistant_reply(result["messages"])
         self.memory_runtime.schedule_background(
-            result["messages"], self._thread_config(user_id, thread_id)
+            result["messages"], self.thread_config(user_id, thread_id)
         )
         return reply
-
-    def stream_chat(self, user_id: str, thread_id: str, message: str) -> Iterator[str]:
-        """Send a message to the agent and yield its reply as the model writes it.
-
-        Read the stream to the end, or the reply won't be saved properly. As with
-        chat(), the caller must first check that the thread belongs to the user.
-        """
-        # PostgresSaver is synchronous, so this can't use astream().
-        for part in self.agent.stream(
-            {"messages": [HumanMessage(content=message)]},
-            self._thread_config(user_id, thread_id),
-            stream_mode="messages",
-            version="v2",
-        ):
-            chunk, _metadata = part["data"]
-            # Tool results are streamed too, but aren't part of the reply.
-            if isinstance(chunk, AIMessage) and chunk.text:
-                yield str(chunk.text)
-
-        config = self._thread_config(user_id, thread_id)
-        messages = self.agent.get_state(config).values["messages"]
-        self.memory_runtime.schedule_background(messages, config)
 
     def get_chat_history(self, user_id: str, thread_id: str) -> list[MessageItem]:
         """Return the thread's saved user and assistant messages, oldest first.
@@ -138,7 +116,7 @@ class AppRuntime:
         Returns an empty list if nothing is saved. As with chat(), the caller must
         first check that the thread belongs to the user.
         """
-        snapshot = self.agent.get_state(self._thread_config(user_id, thread_id))
+        snapshot = self.agent.get_state(self.thread_config(user_id, thread_id))
         return to_chat_history(snapshot.values.get("messages", []))
 
     def delete_chat_history(self, thread_id: str) -> None:
@@ -159,7 +137,7 @@ class AppRuntime:
         }
 
     @staticmethod
-    def _thread_config(user_id: str, thread_id: str) -> RunnableConfig:
+    def thread_config(user_id: str, thread_id: str) -> RunnableConfig:
         return {
             "configurable": {
                 "thread_id": thread_id,

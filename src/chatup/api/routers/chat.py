@@ -1,16 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.sse import EventSourceResponse
+from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 
 from chatup.api.deps import PoolDep, RuntimeDep, UserIDDep
 from chatup.schemas.api import (
     ChatRequest,
     ChatResponse,
-    ChatStreamEvent,
     MessageResponse,
 )
 from chatup.services import (
@@ -56,29 +52,25 @@ def chat_in_thread(
         ) from None
 
 
-def start_reply_stream(
+@router.post("/{thread_id}/chat/stream", response_class=StreamingResponse)
+def stream_chat_in_thread(
     thread_id: str,
     payload: ChatRequest,
     user_id: UserIDDep,
     pool: PoolDep,
     runtime: RuntimeDep,
-) -> Iterator[ChatStreamEvent]:
-    """Start the reply stream, or fail with 404.
-
-    This is a dependency because an SSE route sends its 200 status before its own
-    body runs.
-    """
+) -> StreamingResponse:
     try:
-        return stream_with_agent(pool, runtime, user_id, thread_id, payload.message)
+        events = stream_with_agent(pool, runtime, user_id, thread_id, payload.message)
     except ThreadNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Thread not found",
         ) from None
-
-
-@router.post("/{thread_id}/chat/stream", response_class=EventSourceResponse)
-def stream_chat_in_thread(
-    events: Annotated[Iterator[ChatStreamEvent], Depends(start_reply_stream)],
-) -> Iterator[ChatStreamEvent]:
-    yield from events
+    # The events are already formatted, so they're sent as they are. These
+    # headers stop proxies from caching or buffering them.
+    return StreamingResponse(
+        events,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
