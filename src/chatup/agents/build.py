@@ -6,7 +6,12 @@ import json
 from typing import cast
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelRequest, dynamic_prompt
+from langchain.agents.middleware import (
+    ModelRequest,
+    SummarizationMiddleware,
+    dynamic_prompt,
+)
+from langchain.agents.middleware.summarization import ContextSize
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -18,6 +23,7 @@ from pydantic import SecretStr
 
 from langmem import create_search_memory_tool
 
+from chatup.agents.utils import is_summary
 from chatup.config.settings import Settings
 
 RECURSION_LIMIT = 50
@@ -29,6 +35,14 @@ SYSTEM_PROMPT = """You are a helpful assistant with a long-term memory of the us
 Saved memories that match the latest message are listed below. Some may not be relevant: only bring up the ones that are.
 If a question about the user isn't answered by them, search your memory and ask for at least 5 results.
 Follow the user's saved response rules and preferences."""
+
+SUMMARY_PROMPT = """Summarize the conversation below between a user and an assistant. The summary replaces these messages, so the assistant only knows what you write.
+
+Keep what the user wants, what they said about themselves, the answers and decisions already given, and anything still open. Carry over the details of any earlier summary. Write concise Markdown and nothing else.
+
+<messages>
+{messages}
+</messages>"""
 
 
 def _matching_memories(
@@ -68,7 +82,7 @@ def memory_prompt(request: ModelRequest) -> str:
         (
             str(message.text)
             for message in reversed(request.messages)
-            if isinstance(message, HumanMessage)
+            if isinstance(message, HumanMessage) and not is_summary(message)
         ),
         "",
     )
@@ -87,13 +101,32 @@ def memory_prompt(request: ModelRequest) -> str:
     return "\n\n".join(sections)
 
 
+def build_chat_model(settings: Settings) -> ChatOpenAI:
+    return ChatOpenAI(
+        model=settings.chat_model, api_key=SecretStr(settings.openai_api_key)
+    )
+
+
+def build_summarizer(
+    model: ChatOpenAI, settings: Settings, trigger: ContextSize
+) -> SummarizationMiddleware:
+    """Build the middleware that replaces older messages with a summary."""
+    return SummarizationMiddleware(
+        model=model,
+        trigger=trigger,
+        keep=("messages", settings.compaction_keep_messages),
+        summary_prompt=SUMMARY_PROMPT,
+        # The default drops all but the last 4000 tokens before summarizing,
+        # which would lose the earlier summary.
+        trim_tokens_to_summarize=None,
+    )
+
+
 def build_agent(
     settings: Settings, checkpointer: PostgresSaver, store: PostgresStore
 ) -> CompiledStateGraph:
     """Build a ReAct agent that saves its conversation state to Postgres."""
-    model = ChatOpenAI(
-        model=settings.chat_model, api_key=SecretStr(settings.openai_api_key)
-    )
+    model = build_chat_model(settings)
     agent = create_agent(
         model=model,
         tools=[
@@ -101,7 +134,12 @@ def build_agent(
             # memory tool saves a different format, which makes extraction fail.
             create_search_memory_tool(("users", "{langgraph_user_id}", "semantic")),
         ],
-        middleware=[memory_prompt],
+        middleware=[
+            build_summarizer(
+                model, settings, ("tokens", settings.compaction_trigger_tokens)
+            ),
+            memory_prompt,
+        ],
         checkpointer=checkpointer,
         store=store,
     )

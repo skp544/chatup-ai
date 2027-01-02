@@ -57,6 +57,23 @@ class MessageResponse(BaseModel):
     messages: list[MessageItem]
 
 
+class CompactionSummaryResponse(BaseModel):
+    thread_id: str = Field(..., description="The thread ID")
+    has_compaction: bool = Field(..., description="Whether messages were summarized")
+    summary: str | None = Field(None, description="The summary of older messages")
+
+
+class CompactThreadResponse(BaseModel):
+    thread_id: str = Field(..., description="The thread ID")
+    compacted: bool = Field(..., description="Whether messages were summarized")
+    trigger: Literal["manual"] = "manual"
+    messages_before: int = Field(..., description="Saved messages before")
+    messages_after: int = Field(..., description="Saved messages after")
+    summary_preview: str = Field(default="", description="The start of the summary")
+    summary: str = Field(default="", description="The summary of older messages")
+    detail: str = Field(..., description="What happened, to show the user")
+
+
 class ChatResponse(BaseModel):
     thread_id: str = Field(..., description="The thread ID")
     text: str = Field(..., description="The assistant's reply")

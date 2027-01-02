@@ -10,7 +10,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
 from chatup.agents.background import DebouncedWorker
-from chatup.agents.utils import messages_to_openai_dicts
+from chatup.agents.utils import is_summary, messages_to_openai_dicts
 from chatup.config import Settings
 from chatup.agents.schemas import SemanticFact, UserProfile, Episode, ProceduralBehavior
 
@@ -89,13 +89,15 @@ class MemoryRuntime:
     ) -> None:
         """Update the user's memories once the thread has been quiet for a while."""
         # Tool calls and results are left out, or memories the agent just
-        # searched for would be saved again.
+        # searched for would be saved again. So is the compaction summary, which
+        # the user didn't write.
         chat = [
             message
             for message in messages
             if isinstance(message, (HumanMessage, AIMessage))
             and message.text
             and not getattr(message, "tool_calls", None)
+            and not is_summary(message)
         ]
         payload = {"messages": messages_to_openai_dicts(chat)}
         thread_id = config.get("configurable", {})["thread_id"]

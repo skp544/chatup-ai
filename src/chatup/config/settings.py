@@ -30,6 +30,11 @@ class Settings(BaseSettings):
 
     memory_debounce_seconds: float = 8.0
 
+    # Once a thread's messages reach this many tokens, older ones are summarized.
+    compaction_trigger_tokens: int = 8000
+    # How many of the newest messages are kept as they are.
+    compaction_keep_messages: int = 10
+
     @property
     def postgres_row_factory(self) -> RowFactory[DictRow]:
         """Return rows as dicts keyed by column name."""

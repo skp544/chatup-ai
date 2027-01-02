@@ -8,24 +8,26 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
 from langgraph.store.base import SearchItem
 from langgraph.store.postgres import PostgresStore
 from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 
-from chatup.agents.build import build_agent
+from chatup.agents.build import build_agent, build_chat_model, build_summarizer
 from chatup.agents.memory_runtime import (
     MemoryRuntime,
     build_memory_runtime,
     build_store,
 )
-from chatup.agents.utils import to_chat_history
+from chatup.agents.utils import find_summary, to_chat_history
 from chatup.config.settings import Settings
-from chatup.schemas.api import MessageItem
+from chatup.schemas.api import CompactThreadResponse, MessageItem
 
 
 MEMORY_LIMIT = 50
+SUMMARY_PREVIEW_LIMIT = 200
 
 # Result key -> last part of the store namespace.
 MEMORY_NAMESPACES = {
@@ -118,6 +120,68 @@ class AppRuntime:
         """
         snapshot = self.agent.get_state(self.thread_config(user_id, thread_id))
         return to_chat_history(snapshot.values.get("messages", []))
+
+    def get_compaction_summary(self, user_id: str, thread_id: str) -> str | None:
+        """Return the summary of the thread's compacted messages, if any.
+
+        As with chat(), the caller must first check that the thread belongs to
+        the user.
+        """
+        snapshot = self.agent.get_state(self.thread_config(user_id, thread_id))
+        return find_summary(snapshot.values.get("messages", []))
+
+    def compact_thread(self, user_id: str, thread_id: str) -> CompactThreadResponse:
+        """Summarize the thread's older messages now, however short it is.
+
+        The newest messages are kept, as in automatic compaction. As with chat(),
+        the caller must first check that the thread belongs to the user.
+        """
+        config = self.thread_config(user_id, thread_id)
+        snapshot = self.agent.get_state(config)
+        messages = snapshot.values.get("messages", [])
+        keep = self.settings.compaction_keep_messages
+
+        def unchanged(detail: str) -> CompactThreadResponse:
+            return CompactThreadResponse(
+                thread_id=thread_id,
+                compacted=False,
+                messages_before=len(messages),
+                messages_after=len(messages),
+                detail=detail,
+            )
+
+        # Putting a summary in place of one message wouldn't shorten anything.
+        if len(messages) <= keep + 1:
+            return unchanged(
+                f"Nothing to compact yet. The newest {keep} messages are always kept."
+            )
+
+        summarizer = build_summarizer(
+            build_chat_model(self.settings), self.settings, ("messages", 1)
+        )
+        # The middleware doesn't use the runtime, so an empty one will do.
+        update = summarizer.before_model({"messages": list(messages)}, Runtime())
+        if update is None:
+            return unchanged("Nothing to compact yet.")
+
+        # Writing the update replaces the whole list, so it would erase anything
+        # sent while the summary was being written.
+        if self.agent.get_state(config).config != snapshot.config:
+            return unchanged("The thread changed while compacting. Please try again.")
+        # Written as the model's step, so the graph has nothing left to run.
+        self.agent.update_state(config, update, as_node="model")
+
+        _remove_all, summary_message, *kept = update["messages"]
+        summary = find_summary([summary_message]) or ""
+        return CompactThreadResponse(
+            thread_id=thread_id,
+            compacted=True,
+            messages_before=len(messages),
+            messages_after=1 + len(kept),
+            summary_preview=summary[:SUMMARY_PREVIEW_LIMIT],
+            summary=summary,
+            detail="Older messages were summarized.",
+        )
 
     def delete_chat_history(self, thread_id: str) -> None:
         """Delete everything the checkpointer saved for the thread.

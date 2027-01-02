@@ -13,6 +13,8 @@ from chatup.agents.streaming import iter_chat_sse_events
 from chatup.repositories import get_thread, touch_thread
 from chatup.schemas.api import (
     ChatResponse,
+    CompactionSummaryResponse,
+    CompactThreadResponse,
     MessageResponse,
 )
 
@@ -33,6 +35,35 @@ def get_thread_messages(
 
     messages = runtime.get_chat_history(user_id, thread_id)
     return MessageResponse(thread_id=thread_id, messages=messages)
+
+
+def get_compaction_summary(
+    pool: ConnectionPool, runtime: AppRuntime, user_id: str, thread_id: str
+) -> CompactionSummaryResponse:
+    """Return the summary of the older messages in the user's thread, if any.
+
+    Raises ThreadNotFoundError if the thread does not belong to the user.
+    """
+    if get_thread(pool, user_id, thread_id) is None:
+        raise ThreadNotFoundError(thread_id)
+
+    summary = runtime.get_compaction_summary(user_id, thread_id)
+    return CompactionSummaryResponse(
+        thread_id=thread_id, has_compaction=summary is not None, summary=summary
+    )
+
+
+def compact_thread_history(
+    pool: ConnectionPool, runtime: AppRuntime, user_id: str, thread_id: str
+) -> CompactThreadResponse:
+    """Summarize the older messages in the user's thread.
+
+    Raises ThreadNotFoundError if the thread does not belong to the user.
+    """
+    if get_thread(pool, user_id, thread_id) is None:
+        raise ThreadNotFoundError(thread_id)
+
+    return runtime.compact_thread(user_id, thread_id)
 
 
 def chat_once(

@@ -4,6 +4,8 @@ from chatup.services.chat import (
     ThreadNotFoundError,
     chat_once,
     chat_with_agent,
+    compact_thread_history,
+    get_compaction_summary,
     get_thread_messages,
     stream_with_agent,
 )
@@ -21,7 +23,9 @@ __all__ = [
     "ThreadNotFoundError",
     "chat_once",
     "chat_with_agent",
+    "compact_thread_history",
     "create_thread",
+    "get_compaction_summary",
     "get_thread_messages",
     "get_threads_for_user",
     "login_user",

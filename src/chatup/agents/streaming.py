@@ -10,10 +10,15 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
+from chatup.agents.utils import find_summary
+
 logger = logging.getLogger(__name__)
 
-# The most characters sent of a tool's arguments or result.
+# The most characters sent of a tool's arguments, a tool's result or a summary.
 PREVIEW_LIMIT = 200
+
+# The graph step where SummarizationMiddleware compacts the history.
+COMPACTION_STEP = "SummarizationMiddleware.before_model"
 
 
 def _emit(event: dict) -> str:
@@ -32,14 +37,19 @@ def iter_chat_sse_events(
 
     Yields start, then token_start, token, tool_call and tool_result as the agent
     works, then done. on_complete runs after the agent finishes and before done.
-    A failure in either ends the stream with an error event.
+    A failure in either ends the stream with an error event. If older messages
+    were summarized along the way, a compaction event follows done.
 
     Read the stream to the end, or the reply won't be saved properly.
     """
     thread_id = config.get("configurable", {})["thread_id"]
     tokens: list[str] = []
+    compaction: dict | None = None
     yield _emit({"type": "start"})
     try:
+        saved = agent.get_state(config).values.get("messages", [])
+        # The saved messages and the new one.
+        message_count = len(saved) + 1
         # PostgresSaver is synchronous, so this can't use astream().
         for part in agent.stream(
             {"messages": [HumanMessage(content=message)]},
@@ -58,8 +68,24 @@ def iter_chat_sse_events(
                     tokens.append(str(chunk.text))
                     yield _emit({"type": "token", "content": str(chunk.text)})
             elif part["type"] == "updates":
-                for update in part["data"].values():
-                    yield from _tool_events(update)
+                for step, update in part["data"].items():
+                    if step != COMPACTION_STEP:
+                        message_count += len((update or {}).get("messages", []))
+                        yield from _tool_events(update)
+                    elif update:
+                        # The update lists the kept messages again, after a
+                        # marker that removes the old list.
+                        _remove_all, summary, *kept = update["messages"]
+                        compaction = {
+                            "type": "compaction",
+                            "trigger": "auto",
+                            "messages_before": message_count,
+                            "messages_after": 1 + len(kept),
+                            "summary_preview": (find_summary([summary]) or "")[
+                                :PREVIEW_LIMIT
+                            ],
+                        }
+                        message_count = compaction["messages_after"]
         on_complete()
     except Exception:
         # The 200 status is already sent, so report the failure in the stream.
@@ -69,6 +95,9 @@ def iter_chat_sse_events(
         )
         return
     yield _emit({"type": "done", "reply": "".join(tokens), "thread_id": thread_id})
+    # Sent last, because the frontend reloads the thread when it gets this.
+    if compaction:
+        yield _emit(compaction)
 
 
 def _tool_events(update: dict | None) -> Iterator[str]:
