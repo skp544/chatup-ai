@@ -64,7 +64,7 @@ Settings are read from `.env`.
 | `EMBEDDING_DIMS` | `1536` | Must match the embedding model |
 | `MEMORY_DEBOUNCE_SECONDS` | `8` | Quiet time before memories are saved |
 | `COMPACTION_TRIGGER_TOKENS` | `5000` | Thread size that starts summarization |
-| `COMPACTION_KEEP_MESSAGES` | `10` | Newest messages left unsummarized |
+| `COMPACTION_KEEP_MESSAGES` | `5` | Newest messages left unsummarized |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `chatup` | Database login and name |
 | `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | Database address |
 | `POSTGRES_POOL_MIN_SIZE`, `POSTGRES_POOL_MAX_SIZE` | `1`, `8` | Connection pool size |

@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Once a thread's messages reach this many tokens, older ones are summarized.
     compaction_trigger_tokens: int = 5000
     # How many of the newest messages are kept as they are.
-    compaction_keep_messages: int = 10
+    compaction_keep_messages: int = 5
 
     @property
     def postgres_row_factory(self) -> RowFactory[DictRow]:

@@ -84,14 +84,14 @@ Short-term memory is the message history of **one thread**.
 Compaction replaces the older messages of a thread with one summary and keeps the newest messages as they are. It uses LangChain's `SummarizationMiddleware`.
 
 ```
-before:  [m1] [m2] ... [m20] [m21] ... [m30]
-after:   [summary of m1 to m20] [m21] ... [m30]
+before:  [m1] [m2] ... [m25] [m26] ... [m30]
+after:   [summary of m1 to m25] [m26] ... [m30]
 ```
 
 | | Automatic | Manual ("Compact history") |
 |---|---|---|
 | When | Before a model call, once the thread reaches `COMPACTION_TRIGGER_TOKENS` (5000) | When the button is pressed, at any size |
-| Kept | Newest `COMPACTION_KEEP_MESSAGES` (10) | The same |
+| Kept | Newest `COMPACTION_KEEP_MESSAGES` (5) | The same |
 | Endpoint | none, part of the chat turn | `POST /api/threads/{id}/compact` |
 
 - A tool call and its result are never split, so the number kept can differ slightly from the setting.
