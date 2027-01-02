@@ -90,7 +90,7 @@ after:   [summary of m1 to m25] [m26] ... [m30]
 
 | | Automatic | Manual ("Compact history") |
 |---|---|---|
-| When | Before a model call, once the thread reaches `COMPACTION_TRIGGER_TOKENS` (5000) | When the button is pressed, at any size |
+| When | Before a model call, once the thread reaches `COMPACTION_TRIGGER_TOKENS` (2000) | When the button is pressed, at any size |
 | Kept | Newest `COMPACTION_KEEP_MESSAGES` (5) | The same |
 | Endpoint | none, part of the chat turn | `POST /api/threads/{id}/compact` |
 

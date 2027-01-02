@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     memory_debounce_seconds: float = 8.0
 
     # Once a thread's messages reach this many tokens, older ones are summarized.
-    compaction_trigger_tokens: int = 5000
+    compaction_trigger_tokens: int = 2000
     # How many of the newest messages are kept as they are.
     compaction_keep_messages: int = 5
 
