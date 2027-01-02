@@ -6,16 +6,13 @@ import json
 import logging
 from collections.abc import Callable, Iterator
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from chatup.agents.utils import find_summary
+from chatup.agents.utils import PREVIEW_LIMIT, find_summary, tool_events
 
 logger = logging.getLogger(__name__)
-
-# The most characters sent of a tool's arguments, a tool's result or a summary.
-PREVIEW_LIMIT = 200
 
 # The graph step where SummarizationMiddleware compacts the history.
 COMPACTION_STEP = "SummarizationMiddleware.before_model"
@@ -74,12 +71,14 @@ def iter_chat_sse_events(
                 event = part["data"]
                 if event["name"] not in recalled:
                     recalled.add(event["name"])
-                    yield _emit({**event, "preview": event["preview"][:PREVIEW_LIMIT]})
+                    yield _emit(event)
             elif part["type"] == "updates":
                 for step, update in part["data"].items():
                     if step != COMPACTION_STEP:
                         message_count += len((update or {}).get("messages", []))
-                        yield from _tool_events(update)
+                        for finished in (update or {}).get("messages", []):
+                            for event in tool_events(finished):
+                                yield _emit(event)
                     elif update:
                         # The update lists the kept messages again, after a
                         # marker that removes the old list.
@@ -106,26 +105,3 @@ def iter_chat_sse_events(
     # Sent last, because the frontend reloads the thread when it gets this.
     if compaction:
         yield _emit(compaction)
-
-
-def _tool_events(update: dict | None) -> Iterator[str]:
-    """Yield an event for each tool call and tool result in one step's update."""
-    for message in (update or {}).get("messages", []):
-        if isinstance(message, AIMessage):
-            for call in message.tool_calls:
-                args = ", ".join(f"{k}={v}" for k, v in call["args"].items())
-                yield _emit(
-                    {
-                        "type": "tool_call",
-                        "name": call["name"],
-                        "args_summary": args[:PREVIEW_LIMIT],
-                    }
-                )
-        elif isinstance(message, ToolMessage):
-            yield _emit(
-                {
-                    "type": "tool_result",
-                    "name": message.name or "tool",
-                    "preview": str(message.text)[:PREVIEW_LIMIT],
-                }
-            )

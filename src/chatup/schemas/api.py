@@ -45,11 +45,23 @@ class MemoryListResponse(BaseModel):
     procedural: list[dict] = Field(..., description="the procedural memory")
 
 
+class ActivityItem(BaseModel):
+    """A step shown above a reply: a tool call, a tool result or a memory used."""
+
+    id: str
+    kind: Literal["tool_call", "tool_result"]
+    name: str
+    detail: str
+
+
 class MessageItem(BaseModel):
     role: Literal["user", "assistant"] = Field(
         ..., description="The role of the message"
     )
     content: str = Field(..., description="The content of the message")
+    activity: list[ActivityItem] = Field(
+        default_factory=list, description="The steps taken to write the message"
+    )
 
 
 class MessageResponse(BaseModel):

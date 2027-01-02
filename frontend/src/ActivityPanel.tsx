@@ -36,7 +36,8 @@ function activitySummary(count: number): string {
 
 export function ActivityPanel({ items, live = false }: Props) {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(false);
+  // Open by default, so the steps stay visible under older replies too.
+  const [expanded, setExpanded] = useState(true);
 
   useEffect(() => {
     if (live) setExpanded(true);

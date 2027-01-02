@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import cast
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     ModelRequest,
+    ModelResponse,
     SummarizationMiddleware,
-    dynamic_prompt,
+    wrap_model_call,
 )
 from langchain.agents.middleware.summarization import ContextSize
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.config import get_config
@@ -23,7 +25,7 @@ from pydantic import SecretStr
 
 from langmem import create_search_memory_tool
 
-from chatup.agents.utils import is_summary
+from chatup.agents.utils import PREVIEW_LIMIT, RECALLED_KEY, is_summary
 from chatup.config.settings import Settings
 
 RECURSION_LIMIT = 50
@@ -59,20 +61,21 @@ def _matching_memories(
     return cast(list[SearchItem], facts), cast(list[SearchItem], episodes)
 
 
-def _report_memory(request: ModelRequest, kind: str, lines: list[str]) -> None:
-    """Tell the chat stream which memories went into the prompt.
+def _report_memory(
+    request: ModelRequest, recalled: list[dict], kind: str, lines: list[str]
+) -> None:
+    """Note that memories of this kind went into the prompt.
 
     They aren't tool calls, but are sent as tool results so the activity panel
-    shows them. Does nothing when the agent isn't being streamed.
+    shows them. Nothing is sent when the agent isn't being streamed.
     """
-    request.runtime.stream_writer(
-        {"type": "tool_result", "name": f"{kind}_memory", "preview": "; ".join(lines)}
-    )
+    memory = {"name": f"{kind}_memory", "preview": "; ".join(lines)[:PREVIEW_LIMIT]}
+    recalled.append(memory)
+    request.runtime.stream_writer({"type": "tool_result", **memory})
 
 
-@dynamic_prompt
-def memory_prompt(request: ModelRequest) -> str:
-    """Add the user's saved memories to the system prompt.
+def _prompt_with_memories(request: ModelRequest) -> tuple[str, list[dict]]:
+    """Return the system prompt and the memories that were added to it.
 
     The profile and response rules are always added. Facts and episodes are added
     if they match the user's latest message.
@@ -81,6 +84,7 @@ def memory_prompt(request: ModelRequest) -> str:
     store = request.runtime.store
     assert store is not None, "the agent is built with a store"
     sections = [SYSTEM_PROMPT]
+    recalled: list[dict] = []
 
     for title, kind in (("User profile", "profile"), ("Response rules", "procedural")):
         for item in store.search(("users", user_id, kind), limit=1):
@@ -88,7 +92,8 @@ def memory_prompt(request: ModelRequest) -> str:
             content = {k: v for k, v in item.value["content"].items() if v}
             if content:
                 sections.append(f"{title}: {json.dumps(content, ensure_ascii=False)}")
-                _report_memory(request, kind, [f"{k}: {v}" for k, v in content.items()])
+                lines = [f"{k}: {v}" for k, v in content.items()]
+                _report_memory(request, recalled, kind, lines)
 
     query = next(
         (
@@ -103,22 +108,31 @@ def memory_prompt(request: ModelRequest) -> str:
         if facts:
             lines = [f"- {item.value['content']['fact']}" for item in facts]
             sections.append("\n".join(["Facts about the user:", *lines]))
-            _report_memory(
-                request, "semantic", [item.value["content"]["fact"] for item in facts]
-            )
+            found = [item.value["content"]["fact"] for item in facts]
+            _report_memory(request, recalled, "semantic", found)
         if episodes:
             lines = [
                 "- {observation} Result: {result}".format(**item.value["content"])
                 for item in episodes
             ]
             sections.append("\n".join(["Past episodes:", *lines]))
-            _report_memory(
-                request,
-                "episodic",
-                [item.value["content"]["observation"] for item in episodes],
-            )
+            found = [item.value["content"]["observation"] for item in episodes]
+            _report_memory(request, recalled, "episodic", found)
 
-    return "\n\n".join(sections)
+    return "\n\n".join(sections), recalled
+
+
+@wrap_model_call
+def memory_prompt(
+    request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
+) -> ModelResponse:
+    """Give the model the memory prompt, and note on its reply what was in it."""
+    prompt, recalled = _prompt_with_memories(request)
+    response = handler(request.override(system_message=SystemMessage(content=prompt)))
+    if recalled:
+        # Saved with the reply, so the activity is still there after a reload.
+        response.result[0].additional_kwargs[RECALLED_KEY] = recalled
+    return response
 
 
 def build_chat_model(settings: Settings) -> ChatOpenAI:
